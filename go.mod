@@ -12,7 +12,7 @@ require (
 	sigs.k8s.io/controller-runtime v0.25.2
 )
 
-replace github.com/imdario/mergo => github.com/imdario/mergo v0.3.16
+replace github.com/imdario/mergo => github.com/imdario/mergo v1.0.2
 
 require (
 	github.com/Masterminds/semver/v3 v3.4.0 // indirect
