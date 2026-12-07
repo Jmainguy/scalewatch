@@ -18,6 +18,10 @@ package controller
 
 import (
 	"context"
+	"fmt"
+	corev1 "k8s.io/api/core/v1"
+	"net/http"
+	"net/http/httptest"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -51,7 +55,7 @@ var _ = Describe("RunnerScaleSet Controller", func() {
 						Name:      resourceName,
 						Namespace: "default",
 					},
-					// TODO(user): Specify other spec details if needed.
+					Spec: scalewatchv1alpha1.RunnerScaleSetSpec{Name: resourceName, GithubConfigSecret: "runner-auth", GithubConfigURL: "https://github.com/example"},
 				}
 				Expect(k8sClient.Create(ctx, resource)).To(Succeed())
 			}
@@ -67,6 +71,26 @@ var _ = Describe("RunnerScaleSet Controller", func() {
 			Expect(k8sClient.Delete(ctx, resource)).To(Succeed())
 		})
 		It("should successfully reconcile the resource", func() {
+			secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "runner-auth", Namespace: "default"}, StringData: map[string]string{"github_token": "test"}}
+			Expect(k8sClient.Create(ctx, secret)).To(Succeed())
+			DeferCleanup(func() { Expect(k8sClient.Delete(ctx, secret)).To(Succeed()) })
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				switch req.URL.Path {
+				case "/enterprises/example/actions/runners/registration-token":
+					w.WriteHeader(http.StatusCreated)
+					fmt.Fprint(w, `{"token":"registration"}`)
+				case "/actions/runner-registration":
+					fmt.Fprintf(w, `{"url":"http://%s","token":"pipeline"}`, req.Host)
+				case "/_apis/runtime/runnerscalesets":
+					fmt.Fprint(w, `{"value":[{"name":"test-resource","status":"online"}]}`)
+				default:
+					http.NotFound(w, req)
+				}
+			}))
+			DeferCleanup(server.Close)
+			previousBase := ghAPIBase
+			ghAPIBase = server.URL
+			DeferCleanup(func() { ghAPIBase = previousBase })
 			By("Reconciling the created resource")
 			controllerReconciler := &RunnerScaleSetReconciler{
 				Client: k8sClient,
@@ -77,8 +101,8 @@ var _ = Describe("RunnerScaleSet Controller", func() {
 				NamespacedName: typeNamespacedName,
 			})
 			Expect(err).NotTo(HaveOccurred())
-			// TODO(user): Add more specific assertions depending on your controller's reconciliation logic.
-			// Example: If you expect a certain status condition after reconciliation, verify it here.
+			Expect(k8sClient.Get(ctx, typeNamespacedName, runnerscaleset)).To(Succeed())
+			Expect(runnerscaleset.Status.State).To(Equal("Online"))
 		})
 	})
 })

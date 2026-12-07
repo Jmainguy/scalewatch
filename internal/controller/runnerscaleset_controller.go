@@ -38,9 +38,7 @@ import (
 	scalewatchv1alpha1 "github.com/jmainguy/scalewatch/api/v1alpha1"
 )
 
-const (
-	ghAPIBase = "https://api.github.com"
-)
+var ghAPIBase = "https://api.github.com"
 
 // RunnerScaleSetReconciler reconciles a RunnerScaleSet object
 type RunnerScaleSetReconciler struct {
