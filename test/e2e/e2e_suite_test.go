@@ -18,6 +18,9 @@ package e2e
 
 import (
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"testing"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -26,6 +29,21 @@ import (
 
 // Run e2e tests using the Ginkgo runner.
 func TestE2E(t *testing.T) {
+	// This suite installs and removes cluster-wide resources. Never inherit
+	// the developer's active kubectl context.
+	cluster := os.Getenv("KIND_CLUSTER")
+	if cluster == "" {
+		t.Skip("set KIND_CLUSTER to a disposable Kind cluster to run e2e tests")
+	}
+	config, err := exec.Command("kind", "get", "kubeconfig", "--name", cluster).Output()
+	if err != nil || len(config) == 0 {
+		t.Fatalf("cannot get kubeconfig for Kind cluster %q: %v", cluster, err)
+	}
+	path := filepath.Join(t.TempDir(), "kubeconfig")
+	if err := os.WriteFile(path, config, 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("KUBECONFIG", path)
 	RegisterFailHandler(Fail)
 	fmt.Fprintf(GinkgoWriter, "Starting scalewatch suite\n")
 	RunSpecs(t, "e2e suite")
